@@ -8,7 +8,7 @@ Generate AI **video, images, audio and speech from your terminal** — one comma
 billed to your own [Vidofy](https://vidofy.ai) account. Scriptable, pipeable,
 CI-ready.
 
-Over 570 models, including **Veo 3.1**, **Kling 3.0**, **Flux 2**,
+Over 570 models, including **Gemini Omni**, **Kling 4.0**, **Flux 2**,
 **Seedance 2.5**, **Wan 2.7**, **Hailuo 2.3**, **Runway**, **Luma Ray 2**,
 **Qwen Image 3.0**, **Vidu Q3** and **LTX 2** — text-to-video, image-to-video,
 text-to-image, image editing, video and photo effects, lipsync, text-to-speech
@@ -105,8 +105,8 @@ or `Text to Image`. With no `--mode` it lists the modes instead.
 | Mode | `--mode` | What it does |
 |---|---|---|
 | Video Effects | `video-effects` | one-click effects applied to a clip |
-| Image to Video | `i2v` | animate a still — Veo 3.1, Kling 3.0, Hailuo 2.3, Wan 2.7 |
-| Text to Video | `t2v` | a clip from a prompt — Veo 3.1, Seedance 2.5, LTX 2, Vidu Q3 |
+| Image to Video | `i2v` | animate a still — Gemini Omni, Kling 4.0, Hailuo 2.3, Wan 2.7 |
+| Text to Video | `t2v` | a clip from a prompt — Gemini Omni, Seedance 2.5, LTX 2, Vidu Q3 |
 | Photo Effects | `photo-effects` | one-click effects applied to a photo |
 | Text to Image | `t2i` | an image from a prompt — Flux 2, Qwen Image 3.0, Nano Banana |
 | Image to Image | `i2i` | edit or restyle an existing image |
@@ -138,9 +138,24 @@ vidofy generate create --model <slug> --prompt "…" [options]
 |---|---|
 | `--dry-run` | Prints the cost and exits. **Nothing is charged and no job starts.** |
 | `--wait` | Waits, downloads the result, prints its absolute path as the last line. |
-| `--output <path>` | Write it somewhere specific. Missing directories are created. |
-| `--image <path>` | Send a file from this machine. Same for `--video`, `--audio`. |
-| `--<anything>` | Any other flag is sent as a model field — see *Model options* below. |
+| `--output <path>` | With `--wait`: write it there. Missing directories are created; a directory keeps the generated name. |
+| `--image <path>` | Send a file from this machine. Same for `--video`, `--audio`. See *Sending files* below. |
+| `--<field>` | Any other flag is one of the model's own fields — see *Model options* below. |
+
+**Sending files.** `--image`, `--video` and `--audio` go to whichever input of that kind
+the model has. When it takes several, repeat the flag:
+
+```bash
+vidofy generate create --model nano-banana-2-i2i --prompt "put the lamp on this desk" \
+    --image lamp.jpg --image desk.jpg --aspect_ratio 1:1 --wait
+```
+
+A model that animates between two stills takes `--first_frame` and `--last_frame`, and
+an input with a name of its own takes that name. The type and size are checked against
+the model's own limits before anything is uploaded, and a file the model has no use for
+is refused with the list of what it takes. A few models charge by the length of the clip
+you send. It is measured here for the price; when a file does not state its length, the
+price shown is the least it can cost, and the command says so.
 
 **Price it first:**
 
@@ -173,25 +188,117 @@ Started. Follow it with: vidofy generate get 8446935260421334812574237
 ### `vidofy generate get <id>`
 
 ```bash
-vidofy generate get <id>            # prints the status
-vidofy generate get <id> --wait     # waits, downloads, prints the path
+vidofy generate get <id>            # prints the status, and saves the file once it is ready
+vidofy generate get <id> --wait     # waits, saves it, prints the path
 ```
+
+### `vidofy ads` — a video ad of your product
+
+You give photos of the product and choose a style; Vidofy writes the script and makes
+the ad. Presenters are AI people, not real customers. There is no model to pick.
+
+```bash
+vidofy ads styles                                   # UGC review, unboxing, TV commercial, …
+vidofy ads style ugc-review                         # its lengths, shapes, presenters, templates
+
+PRODUCT=$(vidofy ads add-product --name "Lumo Lamp" --photo lamp.jpg --feature "Warm light")
+
+vidofy ads create --style ugc-review --product "$PRODUCT" --presenter 182 --dry-run
+AD=$(vidofy ads create --style ugc-review --product "$PRODUCT" --presenter 182 --wait)
+```
+
+`--dry-run`, `--wait` and `--output` do what they do for `generate create`. An ad takes
+about three minutes, and it is private to your account.
+
+| Option of `ads create` | What it does |
+|---|---|
+| `--style`, `--product` | Required. From `ads styles` and `ads products`. |
+| `--presenter <id>` | Who appears. Some styles need one, some show the product alone. |
+| `--seconds`, `--aspect_ratio`, `--language` | One of the values `ads style` prints. |
+| `--request "…"` | What the ad should say or feel like. Vidofy writes the script from it. |
+| `--script "…"` | Your own spoken lines, said word for word. |
+| `--template <id>` | Follow a finished ad scene by scene, for your product. |
+| `--no-brand` | Without the brand of the product. See *Brands* below. |
+| `--quote <code>` | Make the ad of a price you already have. See below. |
+
+`ads add-product` takes 1 to 4 `--photo` (JPG, PNG or WEBP, up to 10 MB, the product
+alone: a photo with a face is refused), and optionally `--description`,
+`--pronunciation`, and up to 10 `--feature`.
+
+```bash
+vidofy ads products          # ids of your products
+vidofy ads list              # ids of your latest ads
+vidofy ads get <id> --wait   # wait for one, download it, print the path
+```
+
+#### A product from its page
+
+```bash
+vidofy ads read-product https://your-store.com/lamp          # what the page says, and nothing is saved
+vidofy ads read-product https://your-store.com/lamp --save   # saves it as it was read, prints its id
+vidofy ads edit-product <id> --description "…" --photo new.jpg
+vidofy ads delete-product <id> --yes
+```
+
+Without `--save` it prints one fact a line: `name`, `description`, `feature`, `photo` and
+`link_token`, each with a tab after it. Read them before you save: an ad says them as fact.
+`read-product --photo lamp.jpg` writes the text from your own photos instead. Some stores do
+not let their pages be read; use your photos then.
+
+#### Presenters of your own
+
+Every style offers presenters. To cast your own:
+
+```bash
+vidofy ads people            # the ones you made, and what a new one costs
+vidofy ads add-person --name Maya --gender female --age 30s \
+    --description "Curly dark hair, a green linen shirt" --dry-run
+MAYA=$(vidofy ads add-person --name Maya --gender female --age 30s \
+    --description "Curly dark hair, a green linen shirt")
+vidofy ads person "$MAYA"    # wait for the picture and save it
+```
+
+`--photo` adds pictures for the look, up to 4, and `--from <id>` keeps a person you have and
+changes what the description says. **The same command again returns the same person and charges
+nothing;** `--take 2` asks for another one from the same details.
+
+#### Brands
+
+A product with a brand makes ads that speak for it: its tone, the words it never says, its
+closing line, and two seconds of its logo, colour and website at the end if you want them.
+`ads create` says so before it charges, and `--no-brand` makes one without it.
+
+```bash
+vidofy ads read-brand your-brand.com                 # its voice and colours, its logos saved here
+vidofy ads add-brand --name "Lumo" --website your-brand.com --tone "warm, plain" \
+    --avoid "cheap" --logo your-brand.com-logo-1.png --end-card --product "$PRODUCT"
+vidofy ads try-brand <id>                            # two lines in its voice
+vidofy ads edit-brand <id> --no-end-card
+vidofy ads read-brand your-brand.com --products      # what the site sells
+```
+
+`vidofy ads get <id> --without-end-card` downloads an ad without the card of its brand.
+
+**Running `ads create` twice makes two ads.** A second run is a second version, and is
+charged as one. If a run was cut short, do not start again: it printed a
+`--quote <code>` line before anything was charged, and that command finishes the same
+ad. One code makes one ad, however often you send it, and a code nobody used expires
+after about 15 minutes.
 
 ---
 
 ## Model options
 
 Every model has its own fields — aspect ratio, duration, resolution, quality,
-voice, and others that differ per model. Pass them as flags and they are sent
-through untouched:
+voice, and others that differ per model. Pass them as flags:
 
 ```bash
-vidofy generate create --model veo-3-1-fast-t2v --prompt "…" \
+vidofy generate create --model gemini-omni-1-2-flash-t2v --prompt "…" \
     --aspect_ratio 16:9 --duration 8 --resolution 1080p --wait
 ```
 
-The CLI does not keep a list of these. New fields added to a model work the day
-they are added, without updating this package.
+The CLI does not keep a list of these: it asks the model. New fields added to a model
+work the day they are added, without updating this package.
 
 **You do not have to look them up first.** A required option you left out, or a
 value the model does not accept, comes back with the flag and the list:
@@ -210,10 +317,9 @@ To browse them instead, open the model on
 shows are the flags this CLI takes, and the price it shows is in the same coins
 this CLI spends.
 
-One thing is NOT reported: a flag the model does not have is **ignored, not
-rejected** — the field set is open-ended by design, so `--aspct_ratio` is dropped
-in silence and the generation runs without it. A flag that seems to do nothing is
-almost always spelled wrong.
+**A flag the model does not have is refused**, with exit `2`, before anything is
+charged. So a typo like `--aspct_ratio` costs nothing, and the error lists the flags
+the model does take. `--aspect-ratio` and `--aspect_ratio` are the same flag.
 
 ---
 
@@ -224,7 +330,7 @@ almost always spelled wrong.
 | `0` | It worked |
 | `1` | The request failed — network, server, or a refused generation |
 | `2` | You asked for something that does not exist — a bad flag, an unknown mode |
-| `3` | Not signed in |
+| `3` | Not signed in, or a token the site no longer accepts |
 
 `2` and `3` are separate on purpose: a job that gets `3` should refresh its
 token, while one that gets `2` has a mistake in its own command and retrying
@@ -259,9 +365,15 @@ $ vidofy generate create --model flux-schnell-t2i --prompt "a red bicycle" --dry
   --aspect_ratio  one of: 1:1, 3:4, 4:3, 9:16, 16:9
 ```
 
-**A flag did nothing** — a field the model does not have is dropped by the server
-rather than rejected, so a typo like `--aspct_ratio` is silent. Check the
-spelling on the model's page.
+**`This model has no --…`** — exit `2`, nothing was charged. The flag is misspelled, or
+belongs to another model. The rest of the line lists what this one takes.
+
+**`It may have started all the same`** — no answer came back after the job was sent. Run
+the same command again within a minute: it finds the job and does not charge twice.
+After that it would be a new one, so look at your latest work on the site first.
+
+**`It is ready, but it could not be saved`** — it is made and paid for. The line under
+the error is the command that fetches it, at no cost.
 
 **`Could not price this first`** — the estimate failed, not the generation. With
 `--dry-run` nothing was charged; without it the job still ran and was billed at
@@ -304,8 +416,7 @@ A generation started in either shows up in the same studio history.
 
 ```bash
 npm install
-npm run build
-node test/contract.test.mjs
+npm test
 ```
 
 The tests assert the contract published at
@@ -313,8 +424,8 @@ The tests assert the contract published at
 credentials.
 
 This package depends on [`@vidofy/mcp`](https://github.com/vidofy/mcp) for its
-HTTP layer — request signing, retries, and the idempotency that stops a repeated
-command charging twice — so there is one audited path to the API rather than
+HTTP layer — signing in, retries, and the key that makes the same command, sent again
+within a minute, find the first job instead of paying for a second — so there is one audited path to the API rather than
 two that drift.
 
 ## Licence

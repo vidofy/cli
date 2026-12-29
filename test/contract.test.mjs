@@ -113,6 +113,7 @@ console.log('=== D. the help text matches what the page promises ===');
         'auth login', 'balance', 'models list',
         'generate create', 'generate get',
         '--dry-run', '--wait', '--output', '--image', '--model', '--prompt',
+        'ads styles', 'ads add-product', 'ads create', 'ads get', '--style', '--product', '--presenter',
         '~/.vidofy/',
     ]) {
         ok(h.includes(promised), `--help mentions ${promised}`);
@@ -194,6 +195,11 @@ console.log('=== G. a refused field names its flag and its values ===');
     ok(iLines.includes('1:1, 9:16'), 'the server\'s own list wins over the model row');
     ok(!iLines.includes('3:4'), 'so a stale model row cannot contradict the live answer');
     ok(iLines.includes('you sent 7:3'), 'and the rejected value is quoted back');
+
+    const coded = { details: { details: [{ field: 'm_voice_id', input: 'Cleo', allowed: ['k3Jd82Lq', 'x9Fh27Rt'] }] } };
+    const vLines = fieldHints(coded, choices, { voice_id: { k3Jd82Lq: 'Ada — calm, clear reader', x9Fh27Rt: 'Bo — quick guide' } }).join('\n');
+    ok(vLines.includes('Ada — calm, clear reader') && vLines.includes('Bo — quick guide') && !vLines.includes('k3Jd82Lq') && vLines.includes('you sent Cleo'),
+        'voices whose value is an identifier are listed by name', vLines);
 
     ok(fieldHints(new Error('plain'), choices).length === 0, 'an ordinary error produces no hints');
     ok(fieldHints({ details: { details: 'not-an-array' } }).length === 0, 'and neither does a shape we cannot read');

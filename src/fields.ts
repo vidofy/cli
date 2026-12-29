@@ -44,6 +44,9 @@ interface FieldProblem {
 /** Allowed values per wire field, read from a model's own `m_options`. */
 export type FieldChoices = Record<string, string[]>;
 
+/** What people call the values of a field, by its flag: @vidofy/mcp's ModelSchema.names. */
+export type FieldNames = Record<string, Record<string, string>>;
+
 /**
  * The values each option of this model accepts.
  *
@@ -124,7 +127,7 @@ export function choicesFromOptions(
  * error class lives in @vidofy/mcp and importing it here to run `instanceof`
  * would make an unrelated version mismatch swallow the hint in silence.
  */
-export function fieldHints(err: unknown, choices: FieldChoices = {}): string[] {
+export function fieldHints(err: unknown, choices: FieldChoices = {}, names: FieldNames = {}): string[] {
     const problems = readProblems(err);
     if (problems.length === 0) return [];
 
@@ -133,11 +136,13 @@ export function fieldHints(err: unknown, choices: FieldChoices = {}): string[] {
         /* The server's own list wins. It knows the constraints in play for THIS
            request — which resolutions the chosen duration allows, say — where
            the model row only describes the grid. */
-        const allowed = p.allowed.length > 0 ? p.allowed : (choices[p.field] ?? []);
+        const called = names[p.field.replace(/^m_/, '')];
+        const allowed = (p.allowed.length > 0 ? p.allowed : (choices[p.field] ?? [])).map((v) => called?.[v] ?? v);
 
-        const what = allowed.length > 0 ? `one of: ${allowed.join(', ')}` : 'required — it was not sent';
+        // A name holds a comma ("Darian — warm, grounded storyteller"), so names take a line each.
         const sent = p.input !== '' ? `   (you sent ${p.input})` : '';
-        return [flag, what + sent];
+        if (allowed.length > 0 && called !== undefined) return [flag, `one of these, by name${sent}\n${allowed.map((v) => `      ${v}`).join('\n')}`];
+        return [flag, (allowed.length > 0 ? `one of: ${allowed.join(', ')}` : 'required — it was not sent') + sent];
     });
 
     const width = rows.reduce((w, [flag]) => Math.max(w, flag.length), 0);
@@ -179,8 +184,8 @@ function readProblems(err: unknown): FieldProblem[] {
 const HINTS = Symbol.for('vidofy.fieldHints');
 
 /** Attach and return the same error, so it reads as `throw withHints(err, …)`. */
-export function withHints(err: unknown, choices: FieldChoices): unknown {
-    const lines = fieldHints(err, choices);
+export function withHints(err: unknown, choices: FieldChoices, names: FieldNames = {}): unknown {
+    const lines = fieldHints(err, choices, names);
     if (lines.length > 0 && err !== null && typeof err === 'object') {
         (err as Record<symbol, unknown>)[HINTS] = lines;
     }

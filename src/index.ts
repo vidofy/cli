@@ -21,12 +21,14 @@
 
 import { VERSION } from './version.js';
 import { NotSignedInError } from './session.js';
+import { UsageError } from './errors.js';
 import { hintsOf } from './fields.js';
 import { fail, note, out, dim, bold } from './ui.js';
 import { balanceCommand } from './commands/balance.js';
 import { modelsCommand } from './commands/models.js';
 import { authCommand } from './commands/auth.js';
 import { generateCommand } from './commands/generate.js';
+import { adsCommand, HELP as ADS_HELP } from './commands/ads.js';
 
 const USAGE = `${bold('vidofy')} — generate AI video, images and voice from your terminal
 
@@ -42,8 +44,18 @@ const USAGE = `${bold('vidofy')} — generate AI video, images and voice from yo
       --dry-run                  print the price and stop, spending nothing
       --wait                     wait for it, download it, print the path last
       --output <path>            where to write it
-      --image <path>             send a file from this machine
+      --image <path>             send a file from this machine (repeat for several)
   vidofy generate get <id>       a generation you started earlier
+
+  vidofy ads styles              a video ad of your product: the styles
+  vidofy ads style <style>       its lengths, presenters and templates
+  vidofy ads products            your products
+  vidofy ads add-product --name "…" --photo <path>
+  vidofy ads create --style <style> --product <id> --presenter <id>
+      --dry-run  --wait  --output <path>      as above
+  vidofy ads get <id>            an ad you started earlier
+  vidofy ads list                your latest ads
+  vidofy ads --help              and: a product from a link, your presenters, your brands
 
   --help        this
   --version     ${VERSION}
@@ -62,6 +74,12 @@ async function main(argv: readonly string[]): Promise<number> {
         return 0;
     }
 
+    // `vidofy generate create … --help` asks for help. It must never start the job it asks about.
+    if (rest.includes('--help') || rest.includes('-h')) {
+        note(command === 'ads' ? ADS_HELP : USAGE);
+        return 0;
+    }
+
     switch (command) {
         case 'balance':
             return balanceCommand(rest);
@@ -71,6 +89,8 @@ async function main(argv: readonly string[]): Promise<number> {
             return authCommand(rest);
         case 'generate':
             return generateCommand(rest);
+        case 'ads':
+            return adsCommand(rest);
         default:
             note(`Unknown command "${command}".`);
             note();
@@ -87,6 +107,11 @@ main(process.argv.slice(2))
             process.exitCode = 3;
             return;
         }
+        if (err instanceof UsageError) {
+            note(err.message);
+            process.exitCode = 2;
+            return;
+        }
         // Everything else: the message, and the stack only when asked for it.
         // A stack trace is the right thing for us and the wrong thing for
         // someone who mistyped a model slug.
@@ -101,5 +126,7 @@ main(process.argv.slice(2))
         if ((process.env['VIDOFY_DEBUG'] ?? '') !== '' && err instanceof Error && err.stack) {
             note(dim(err.stack));
         }
-        process.exitCode = 1;
+        // A token the site no longer accepts is the same problem as no token: sign in, do not retry.
+        const http = (err as { httpStatus?: unknown } | null)?.httpStatus;
+        process.exitCode = http === 401 ? 3 : 1;
     });
